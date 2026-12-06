@@ -1,21 +1,3 @@
-"""
-train_model.py
-Training & Evaluasi Model Decision Tree untuk Deteksi Transaksi Fraud E-Commerce
-Sesuai Laporan Kelompok 5 - Teknik Informatika Universitas Pamulang (2026)
-
-Fitur masukan (8 fitur):
-1. Transaction Amount
-2. Payment Method
-3. Product Category
-4. Quantity
-5. Customer Age
-6. Device Used
-7. Account Age Days
-8. Transaction Hour
-
-Target: Is Fraudulent (0 = Non-Fraud, 1 = Fraud)
-"""
-
 import json
 import os
 import joblib
