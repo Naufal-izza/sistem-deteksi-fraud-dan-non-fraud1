@@ -1,18 +1,19 @@
-"""
-app.py
-Aplikasi Web Streamlit: Sistem Deteksi Transaksi Fraud E-Commerce (Decision Tree)
-Kelompok 5 - Teknik Informatika Universitas Pamulang (2026)
-
-Cara menjalankan:
-  streamlit run app.py
-"""
-
 import json
 import os
 import joblib
 import pandas as pd
 import streamlit as st
-from train_model import FEATURES, TARGET, build_pipeline, evaluate_model
+from generate_sample_data import generate_dataset
+from train_model import (
+    CATEGORICAL_FEATURES,
+    FEATURES,
+    NUMERIC_FEATURES,
+    TARGET,
+    build_pipeline,
+    evaluate_model,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.tree import export_text
 
 st.set_page_config(
     page_title="Sistem Deteksi Fraud E-Commerce - Decision Tree",
@@ -23,26 +24,74 @@ st.set_page_config(
 st.title("🛡️ Sistem Klasifikasi Deteksi Transaksi Fraud E-Commerce")
 st.caption("Implementasi Algoritma Decision Tree | Kelompok 5 — Teknik Informatika Universitas Pamulang")
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ARTIFACTS_DIR = os.path.join(BASE_DIR, "artifacts")
+
 
 @st.cache_resource
 def load_or_train():
-    if os.path.exists("artifacts/model_dt_balanced.joblib") and os.path.exists("artifacts/metrics_summary.json"):
-        m_std = joblib.load("artifacts/model_dt_standard.joblib")
-        m_bal = joblib.load("artifacts/model_dt_balanced.joblib")
-        with open("artifacts/metrics_summary.json", encoding="utf-8") as f:
+    model_std_path = os.path.join(ARTIFACTS_DIR, "model_dt_standard.joblib")
+    model_bal_path = os.path.join(ARTIFACTS_DIR, "model_dt_balanced.joblib")
+    summary_path = os.path.join(ARTIFACTS_DIR, "metrics_summary.json")
+
+    if os.path.exists(model_bal_path) and os.path.exists(model_std_path) and os.path.exists(summary_path):
+        m_std = joblib.load(model_std_path)
+        m_bal = joblib.load(model_bal_path)
+        with open(summary_path, encoding="utf-8") as f:
             summary = json.load(f)
         return m_std, m_bal, summary
-    return None, None, None
 
+    kaggle_csv = os.path.join(BASE_DIR, "Fraudulent_E-Commerce_Transaction_Data.csv")
+    if os.path.exists(kaggle_csv):
+        df = pd.read_csv(kaggle_csv)[FEATURES + [TARGET]].dropna().copy()
+        dataset_name = "Fraudulent_E-Commerce_Transaction_Data.csv"
+    else:
+        df = generate_dataset(10000)
+        dataset_name = "Sampel Otomatis (10.000 baris, rasio Fraud 5,01%)"
 
-model_std, model_bal, summary = load_or_train()
-
-if model_bal is None:
-    st.warning(
-        "Model belum dilatih. Jalankan `python generate_sample_data.py` lalu `python train_model.py` di terminal, "
-        "atau letakkan file `Fraudulent_E-Commerce_Transaction_Data.csv` dari Kaggle di folder ini lalu jalankan `python train_model.py`."
+    X = df[FEATURES]
+    y = df[TARGET].astype(int)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42, stratify=y
     )
-    st.stop()
+
+    m_std = build_pipeline(max_depth=6, min_samples_split=20, class_weight=None)
+    m_std.fit(X_train, y_train)
+    metrics_std = evaluate_model(m_std, X_test, y_test)
+
+    m_bal = build_pipeline(max_depth=6, min_samples_split=20, class_weight="balanced")
+    m_bal.fit(X_train, y_train)
+    metrics_bal = evaluate_model(m_bal, X_test, y_test)
+
+    ohe = m_bal.named_steps["preprocessor"].named_transformers_["cat"]
+    cat_names = list(ohe.get_feature_names_out(CATEGORICAL_FEATURES))
+    tree_rules = export_text(
+        m_bal.named_steps["classifier"],
+        feature_names=NUMERIC_FEATURES + cat_names,
+        max_depth=4,
+    )
+
+    os.makedirs(ARTIFACTS_DIR, exist_ok=True)
+    joblib.dump(m_std, model_std_path)
+    joblib.dump(m_bal, model_bal_path)
+
+    summary = {
+        "dataset": dataset_name,
+        "total_rows": int(len(df)),
+        "fraud_rows": int((y == 1).sum()),
+        "non_fraud_rows": int((y == 0).sum()),
+        "standard": {k: v for k, v in metrics_std.items() if k != "report"},
+        "balanced": {k: v for k, v in metrics_bal.items() if k != "report"},
+        "tree_rules_preview": tree_rules,
+    }
+    with open(summary_path, "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2)
+
+    return m_std, m_bal, summary
+
+
+with st.spinner("Menyiapkan model Decision Tree..."):
+    model_std, model_bal, summary = load_or_train()
 
 tab1, tab2, tab3 = st.tabs([
     "📊 Evaluasi & Perbandingan Imbalance",
