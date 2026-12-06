@@ -1,10 +1,3 @@
-"""
-generate_sample_data.py
-Membuat dataset sampel (10.000 baris) dengan struktur 16 kolom dan distribusi kelas
-tidak seimbang (~5,01% Fraud, ~94,99% Non-Fraud) yang identik dengan dataset
-Fraudulent E-Commerce Transaction Data (Kaggle) untuk pengujian cepat.
-"""
-
 import numpy as np
 import pandas as pd
 
